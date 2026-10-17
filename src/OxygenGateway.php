@@ -92,7 +92,9 @@ final class OxygenGateway implements Gateway
                 default => $this->inner->post($request, $query, $body),
             };
         } catch (UnauthorizedException $e) {
-            throw new MyDataAuthenticationException(401, $e);
+            // Relay the provider's reason: the package's default message points at the
+            // myDATA user id and subscription key, which this route does not use.
+            throw new MyDataAuthenticationException(401, $e, $e->getMessage());
         }
     }
 

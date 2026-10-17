@@ -89,6 +89,8 @@ class OxygenGatewayTest extends TestCase
         $this->registerGateway([new Response(401, [], '{"message":"Unauthenticated."}')]);
 
         $this->expectException(MyDataAuthenticationException::class);
+        $this->expectExceptionCode(401);
+        $this->expectExceptionMessage('Unauthenticated.');
         (new SendInvoices())->handle(Invoices::b2b());
     }
 

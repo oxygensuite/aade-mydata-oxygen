@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "da55877100eecc63ded2666fea5d90f2",
+    "content-hash": "fc189f32f984db9fd9fb0fcc43a5f821",
     "packages": [
         {
             "name": "firebed/aade-mydata",
-            "version": "v5.13.0",
+            "version": "v5.14.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/firebed/aade-mydata.git",
-                "reference": "ac43b5fa67bc710da28d4055193f906822bedf31"
+                "reference": "1244dd9296606f63f1390d88c2faeaf8049b5d09"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/firebed/aade-mydata/zipball/ac43b5fa67bc710da28d4055193f906822bedf31",
-                "reference": "ac43b5fa67bc710da28d4055193f906822bedf31",
+                "url": "https://api.github.com/repos/firebed/aade-mydata/zipball/1244dd9296606f63f1390d88c2faeaf8049b5d09",
+                "reference": "1244dd9296606f63f1390d88c2faeaf8049b5d09",
                 "shasum": ""
             },
             "require": {
@@ -56,9 +56,9 @@
             ],
             "support": {
                 "issues": "https://github.com/firebed/aade-mydata/issues",
-                "source": "https://github.com/firebed/aade-mydata/tree/v5.13.0"
+                "source": "https://github.com/firebed/aade-mydata/tree/v5.14.0"
             },
-            "time": "2026-10-06T11:00:09+00:00"
+            "time": "2026-10-17T22:41:54+00:00"
         },
         {
             "name": "guzzlehttp/guzzle",
