@@ -2,6 +2,8 @@
 
 namespace Tests;
 
+use Firebed\AadeMyData\Http\Connection;
+use Firebed\AadeMyData\Http\Gateway;
 use Firebed\AadeMyData\Http\GuzzleGateway;
 use Firebed\AadeMyData\Http\MyDataRequest;
 use InvalidArgumentException;
@@ -10,6 +12,8 @@ use OxygenSuite\AadeMyData\Endpoints;
 use OxygenSuite\AadeMyData\OxygenGateway;
 use OxygenSuite\AadeMyData\OxygenProvider;
 use OxygenSuite\AadeMyData\Signatures\SignatureService;
+use ReflectionMethod;
+use ReflectionProperty;
 
 class OxygenProviderTest extends TestCase
 {
@@ -64,6 +68,28 @@ class OxygenProviderTest extends TestCase
 
         OxygenProvider::register('token', env: 'PROD');
         $this->assertSame('https://api.mydataprovider.gr/v2', OxygenProvider::baseUrl());
+    }
+
+    public function test_a_registered_gateway_follows_the_connection_unless_env_is_given(): void
+    {
+        $production = Connection::make('aade-user', 'aade-key', 'prod');
+
+        OxygenProvider::register('token');
+        $following = MyDataRequest::gateway();
+        $this->assertSame(Endpoints::PRODUCTION, $this->urlOf($following, $production));
+        $this->assertSame(Endpoints::SANDBOX, $this->urlOf($following, MyDataRequest::defaultConnection()));
+
+        // Registering again leaves a gateway a connection still holds where it was.
+        OxygenProvider::register('token', env: 'dev');
+        $this->assertSame(Endpoints::SANDBOX, $this->urlOf(MyDataRequest::gateway(), $production));
+        $this->assertSame(Endpoints::PRODUCTION, $this->urlOf($following, $production));
+    }
+
+    private function urlOf(Gateway $gateway, Connection $connection): string
+    {
+        $client = (new ReflectionProperty(OxygenGateway::class, 'client'))->getValue($gateway);
+
+        return rtrim((new ReflectionMethod($client, 'url'))->invoke($client->on($connection), ''), '/');
     }
 
     /**

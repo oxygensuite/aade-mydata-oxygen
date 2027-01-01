@@ -2,6 +2,8 @@
 
 namespace OxygenSuite\AadeMyData;
 
+use Firebed\AadeMyData\Http\Connection;
+use Firebed\AadeMyData\Http\Environment;
 use Firebed\AadeMyData\Http\MyDataRequest;
 use InvalidArgumentException;
 use LogicException;
@@ -22,7 +24,7 @@ final class OxygenProvider
 
     /**
      * @param string $token The company's provider API token (Bearer).
-     * @param string|null $env 'prod' or 'dev'; when null, follows MyDataRequest::setEnvironment() at request time.
+     * @param string|null $env 'prod' or 'dev'; when null, each request follows the environment of its own connection.
      *
      * @throws InvalidArgumentException when $env is neither 'prod' nor 'dev'
      */
@@ -31,13 +33,14 @@ final class OxygenProvider
         // Anything unrecognised used to mean the sandbox, so a typo ('production', 'live')
         // transmitted real invoices to it and answered Success with a sandbox mark.
         if ($env !== null && ! in_array(strtolower($env), ['prod', 'dev'], true)) {
-            throw new InvalidArgumentException(sprintf("Unknown provider environment '%s': use 'prod' or 'dev', or omit it to follow MyDataRequest.", $env));
+            throw new InvalidArgumentException(sprintf("Unknown provider environment '%s': use 'prod' or 'dev', or omit it to follow the connection.", $env));
         }
 
         self::$env = $env;
 
         // The base URL is resolved per request so register() may run before MyDataRequest::init().
-        $client = ProviderClient::create($token, static fn (): string => self::baseUrl());
+        // $env is captured: registering again must not move a gateway a connection still holds.
+        $client = ProviderClient::create($token, static fn (Connection $connection): string => self::resolveUrl($env, $connection));
 
         MyDataRequest::setGateway(new OxygenGateway($client));
     }
@@ -72,8 +75,13 @@ final class OxygenProvider
 
     public static function baseUrl(): string
     {
-        $production = self::$env !== null ? strtolower(self::$env) === 'prod' : MyDataRequest::isProduction();
+        return self::resolveUrl(self::$env, MyDataRequest::defaultConnection());
+    }
 
-        return $production ? Endpoints::PRODUCTION : Endpoints::SANDBOX;
+    private static function resolveUrl(?string $env, Connection $connection): string
+    {
+        $environment = $env !== null ? Environment::parse($env) : $connection->environment();
+
+        return $environment->isProduction() ? Endpoints::PRODUCTION : Endpoints::SANDBOX;
     }
 }

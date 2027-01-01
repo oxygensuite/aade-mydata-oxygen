@@ -2,7 +2,7 @@
 
 namespace Tests\Mapping;
 
-use Firebed\AadeMyData\Enums\PaymentMethod as PaymentType;
+use Firebed\AadeMyData\Enums\PaymentType;
 use Firebed\AadeMyData\Models\PaymentMethod;
 use Firebed\AadeMyData\Models\PaymentMethodDetail;
 use OxygenSuite\AadeMyData\Mapping\PaymentMapper;
@@ -14,8 +14,8 @@ class PaymentMapperTest extends TestCase
     public function test_maps_every_detail_in_model_order(): void
     {
         $payment = (new PaymentMethod())->setInvoiceMark(400001)
-            ->addPaymentMethodDetails((new PaymentMethodDetail())->setType(PaymentType::METHOD_7)->setAmount(12.4)->setTransactionId('TX-1')->setProvidersSignature(null, 'MEUCIQ=='))
-            ->addPaymentMethodDetails((new PaymentMethodDetail())->setType(PaymentType::METHOD_3)->setAmount(5.5)->setTipAmount(0.5));
+            ->addPaymentMethodDetails((new PaymentMethodDetail())->setType(PaymentType::POS)->setAmount(12.4)->setTransactionId('TX-1')->setProvidersSignature(null, 'MEUCIQ=='))
+            ->addPaymentMethodDetails((new PaymentMethodDetail())->setType(PaymentType::CASH)->setAmount(5.5)->setTipAmount(0.5));
 
         $this->assertSame([
             'issuer_vat_number' => '123456789',

@@ -23,8 +23,8 @@ class SummaryMapperTest extends TestCase
     public function test_invoice_level_taxes(): void
     {
         $totals = new TaxesTotals([
-            (new TaxTotals())->setTaxType(TaxType::TYPE_1)->setTaxCategory(WithheldPercentCategory::TAX_1)->setUnderlyingValue(100.0)->setTaxAmount(20.0),
-            (new TaxTotals())->setTaxType(TaxType::TYPE_5)->setTaxAmount(3.0),
+            (new TaxTotals())->setTaxType(TaxType::WITHHELD_TAX)->setTaxCategory(WithheldPercentCategory::INTEREST_15)->setUnderlyingValue(100.0)->setTaxAmount(20.0),
+            (new TaxTotals())->setTaxType(TaxType::DEDUCTIONS)->setTaxAmount(3.0),
         ]);
 
         $this->assertSame([

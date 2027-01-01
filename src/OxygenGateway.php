@@ -4,7 +4,6 @@ namespace OxygenSuite\AadeMyData;
 
 use Firebed\AadeMyData\Exceptions\MyDataAuthenticationException;
 use Firebed\AadeMyData\Exceptions\MyDataException;
-use Firebed\AadeMyData\Http\CancelDeliveryNote;
 use Firebed\AadeMyData\Http\CancelInvoice;
 use Firebed\AadeMyData\Http\Gateway;
 use Firebed\AadeMyData\Http\GuzzleGateway;
@@ -17,6 +16,7 @@ use Firebed\AadeMyData\Models\PaymentMethod;
 use Firebed\AadeMyData\Models\PaymentMethodsDoc;
 use Firebed\AadeMyData\Models\Response;
 use Firebed\AadeMyData\Models\ResponseDoc;
+use Firebed\AadeMyData\Xml\ModelWriter;
 use LogicException;
 use OxygenSuite\AadeMyData\Api\ProviderClient;
 use OxygenSuite\AadeMyData\Api\ProviderException;
@@ -30,7 +30,6 @@ use OxygenSuite\AadeMyData\Mapping\PaymentMethodMapper;
 use OxygenSuite\AadeMyData\Mapping\SignatureMapper;
 use OxygenSuite\AadeMyData\Response\ProviderResponseMapper;
 use OxygenSuite\AadeMyData\Response\ResponseBatch;
-use OxygenSuite\AadeMyData\Response\ResponseDocWriter;
 use OxygenSuite\AadeMyData\Signatures\SignatureService;
 
 /**
@@ -50,7 +49,7 @@ final class OxygenGateway implements Gateway
     public function __construct(private ProviderClient $client, ?Gateway $inner = null)
     {
         $this->inner = $inner ?? new GuzzleGateway();
-        $this->company = new CompanyResolver($client);
+        $this->company = new CompanyResolver();
         $this->mapper = new InvoiceMapper();
         $this->payments = new PaymentMapper(new PaymentMethodMapper());
         $this->responses = new ProviderResponseMapper();
@@ -69,7 +68,7 @@ final class OxygenGateway implements Gateway
     }
 
     /**
-     * @param array<array-key, mixed> $query
+     * @param array<string, mixed> $query
      */
     public function get(MyDataRequest $request, array $query): string
     {
@@ -79,16 +78,15 @@ final class OxygenGateway implements Gateway
     /**
      * @throws MyDataException
      *
-     * @param array<array-key, mixed>|null $query
+     * @param array<string, mixed>|null $query
      */
     public function post(MyDataRequest $request, ?array $query = null, ?string $body = null): string
     {
         try {
             return match (true) {
-                $request instanceof SendInvoices => $this->sendInvoices($request->getInvoicesDoc() ?? throw new LogicException('OxygenGateway needs the invoice models: send through SendInvoices::handle().')),
-                // CancelDeliveryNote is the package's provider-channel variant; an ERP never routes it through us.
-                $request instanceof CancelInvoice && ! $request instanceof CancelDeliveryNote => $this->cancelInvoice($this->mark($query)),
-                $request instanceof SendPaymentsMethod => $this->sendPayments($request->getPaymentMethodsDoc() ?? throw new LogicException('OxygenGateway needs the payment models: send through SendPaymentsMethod::handle().')),
+                $request instanceof SendInvoices => $this->on($request)->sendInvoices($request->getInvoicesDoc() ?? throw new LogicException('OxygenGateway needs the invoice models: send through SendInvoices::handle().')),
+                $request instanceof CancelInvoice => $this->on($request)->cancelInvoice($this->mark($query)),
+                $request instanceof SendPaymentsMethod => $this->on($request)->sendPayments($request->getPaymentMethodsDoc() ?? throw new LogicException('OxygenGateway needs the payment models: send through SendPaymentsMethod::handle().')),
                 default => $this->inner->post($request, $query, $body),
             };
         } catch (UnauthorizedException $e) {
@@ -99,7 +97,19 @@ final class OxygenGateway implements Gateway
     }
 
     /**
-     * @param array<array-key, mixed>|null $query
+     * This gateway with its client on the request's connection, so a document goes to the
+     * provider environment its own connection names rather than the default connection's.
+     */
+    private function on(MyDataRequest $request): self
+    {
+        $copy = clone $this;
+        $copy->client = $this->client->on($request->connection());
+
+        return $copy;
+    }
+
+    /**
+     * @param array<string, mixed>|null $query
      */
     private function mark(?array $query): string
     {
@@ -113,7 +123,7 @@ final class OxygenGateway implements Gateway
      */
     private function sendInvoices(InvoicesDoc $invoices): string
     {
-        return $this->asXml($this->batch->collect($invoices, fn (Invoice $invoice): Response => $this->sendInvoice($invoice)));
+        return ModelWriter::write($this->batch->collect($invoices, fn (Invoice $invoice): Response => $this->sendInvoice($invoice)));
     }
 
     /**
@@ -169,7 +179,7 @@ final class OxygenGateway implements Gateway
      */
     private function sendPayments(PaymentMethodsDoc $payments): string
     {
-        return $this->asXml($this->batch->collect($payments, fn (PaymentMethod $payment): Response => $this->sendPayment($payment)));
+        return ModelWriter::write($this->batch->collect($payments, fn (PaymentMethod $payment): Response => $this->sendPayment($payment)));
     }
 
     /**
@@ -186,7 +196,7 @@ final class OxygenGateway implements Gateway
         try {
             // myDATA leaves entityVatNumber empty when the ERP transmits its own documents,
             // and the provider needs it: ask it who the token belongs to.
-            $vatNumber = $payment->getEntityVatNumber() ?: $this->company->vatNumber();
+            $vatNumber = $payment->getEntityVatNumber() ?: $this->company->vatNumber($this->client);
 
             return $this->responses->forPayments($this->client->storePayments($mark, $this->payments->map($payment, $vatNumber)), $mark);
         } catch (ProviderException $e) {
@@ -199,7 +209,7 @@ final class OxygenGateway implements Gateway
      */
     private function cancelInvoice(string $mark): string
     {
-        return $this->asXml((new ResponseDoc())->add($this->cancel($mark)));
+        return ModelWriter::write((new ResponseDoc())->add($this->cancel($mark)));
     }
 
     /**
@@ -216,13 +226,5 @@ final class OxygenGateway implements Gateway
         } catch (ProviderException $e) {
             return $this->responses->forTransportFailure($e);
         }
-    }
-
-    /**
-     * The gateway contract is XML in, XML out. One writer per document.
-     */
-    private function asXml(ResponseDoc $doc): string
-    {
-        return (new ResponseDocWriter())->asXml($doc);
     }
 }

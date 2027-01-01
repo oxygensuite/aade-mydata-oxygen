@@ -3,11 +3,11 @@
 namespace OxygenSuite\AadeMyData\Mapping;
 
 use DateTimeInterface;
+use Firebed\AadeMyData\Models\DigitalGoodsMovement\PackagingDetail;
 use Firebed\AadeMyData\Models\EntityType;
 use Firebed\AadeMyData\Models\InvoiceHeader;
 use Firebed\AadeMyData\Models\OtherDeliveryNoteHeader;
 use Firebed\AadeMyData\Models\Party;
-use Firebed\AadeMyData\Models\TransportDetail;
 
 final class HeaderMapper
 {
@@ -42,6 +42,11 @@ final class HeaderMapper
             'table_number' => $header->getTableAA(),
             'is_reverse_delivery_note' => Values::flag($header->getReverseDeliveryNote()),
             'reverse_delivery_note_purpose' => Values::scalar($header->getReverseDeliveryNotePurpose()),
+            'receiving_note_purpose' => Values::scalar($header->getReceivingNotePurpose()),
+            'other_receiving_note_purpose_title' => $header->getOtherReceivingNotePurposeTitle(),
+            'non_obligated_recipient' => Values::flag($header->isNonObligatedRecipient()),
+            'without_digital_transport_tracking' => Values::flag($header->isWithoutDigitalTransportTracking()),
+            'is_to_weigh' => Values::flag($header->getToWeigh()),
             'cancels_delivery_orders' => Values::flag($header->getTotalCancelDeliveryOrders()),
         ]);
     }
@@ -86,37 +91,16 @@ final class HeaderMapper
     }
 
     /**
-     * Correlated / connected documents, by myDATA mark, sent as the ERP stated them: the
-     * provider links its own marks, forwards the rest to myDATA and rejects what is not a
-     * mark, so nothing is looked up or dropped here. Non-scalars cannot name a document.
-     *
-     * @param array<array-key, mixed>|null $marks
-     *
-     * @return list<scalar>
-     */
-    public function marks(?array $marks): array
-    {
-        return array_values(array_filter($marks ?? [], is_scalar(...)));
-    }
-
-    /**
-     * @param TransportDetail[]|null $details
+     * @param PackagingDetail[]|null $packages
      *
      * @return array<array-key, mixed>
      */
-    public function vehicles(?array $details): array
+    public function packages(?array $packages): array
     {
-        $vehicles = [];
-
-        foreach ($details ?? [] as $detail) {
-            // Raw attribute: the typed getter is non-nullable and faults when unset.
-            $vehicle = $detail->get('vehicleNumber');
-
-            if (is_string($vehicle) && $vehicle !== '') {
-                $vehicles[] = $vehicle;
-            }
-        }
-
-        return $vehicles;
+        return Values::compact(array_map(fn (PackagingDetail $package) => [
+            'type' => Values::scalar($package->getPackagingType()),
+            'quantity' => $package->getQuantity(),
+            'other_type_title' => $package->getOtherPackagingTypeTitle(),
+        ], $packages ?? []));
     }
 }

@@ -8,12 +8,12 @@ use Firebed\AadeMyData\Enums\CurrencyCode;
 use Firebed\AadeMyData\Enums\EntityTypes;
 use Firebed\AadeMyData\Enums\InvoiceType;
 use Firebed\AadeMyData\Enums\MovePurpose;
+use Firebed\AadeMyData\Enums\ReceivingNotePurpose;
 use Firebed\AadeMyData\Models\Address;
 use Firebed\AadeMyData\Models\EntityType;
 use Firebed\AadeMyData\Models\InvoiceHeader;
 use Firebed\AadeMyData\Models\OtherDeliveryNoteHeader;
 use Firebed\AadeMyData\Models\Party;
-use Firebed\AadeMyData\Models\TransportDetail;
 use OxygenSuite\AadeMyData\Exceptions\IssueTimeMissingException;
 use OxygenSuite\AadeMyData\Mapping\HeaderMapper;
 use OxygenSuite\AadeMyData\Mapping\PartyMapper;
@@ -35,7 +35,7 @@ class HeaderMapperTest extends TestCase
     {
         $header = (new InvoiceHeader())->setSeries('A')->setAa('42')->setIssueDate('2026-08-27')->setIssueTime('10:15:00')->setInvoiceType(InvoiceType::TYPE_1_1)
             ->setCurrency(CurrencyCode::EUR)->setVatPaymentSuspension(false)->setSelfPricing(false)->setFuelInvoice(false)
-            ->setSpecialInvoiceCategory(1)->setMovePurpose(MovePurpose::TYPE_1)->setThirdPartyCollection(false)->setReverseDeliveryNote(false);
+            ->setSpecialInvoiceCategory(1)->setMovePurpose(MovePurpose::SALE)->setThirdPartyCollection(false)->setReverseDeliveryNote(false);
 
         $this->assertSame([
             'series' => 'A',
@@ -140,6 +140,37 @@ class HeaderMapperTest extends TestCase
         $this->assertSame('2026-08-27T10:15:00+03:00', $payload['dispatched_at']);
     }
 
+    /**
+     * The provider requires the purpose on 10.1 / 10.2 and its title for purpose 7.
+     */
+    public function test_a_receiving_note_carries_its_purpose(): void
+    {
+        $header = (new InvoiceHeader())->setIssueDate('2026-08-27')->setIssueTime('10:15:00')->setInvoiceType(InvoiceType::TYPE_10_1)
+            ->setReceivingNotePurpose(ReceivingNotePurpose::OTHER_CASES)->setOtherReceivingNotePurposeTitle('Found stock');
+
+        $payload = $this->mapper()->header($header);
+
+        $this->assertSame(7, $payload['receiving_note_purpose']);
+        $this->assertSame('Found stock', $payload['other_receiving_note_purpose_title']);
+    }
+
+    /**
+     * The provider accepts both flags only on delivery notes, so false is left out.
+     */
+    public function test_digital_movement_flags_are_sent_only_when_true(): void
+    {
+        $header = (new InvoiceHeader())->setIssueDate('2026-08-27')->setIssueTime('10:15:00')->setInvoiceType(InvoiceType::TYPE_9_3)
+            ->setNonObligatedRecipient(true)->setWithoutDigitalTransportTracking(true);
+
+        $payload = $this->mapper()->header($header);
+        $this->assertTrue($payload['non_obligated_recipient']);
+        $this->assertTrue($payload['without_digital_transport_tracking']);
+
+        $payload = $this->mapper()->header($header->setNonObligatedRecipient(false)->setWithoutDigitalTransportTracking(false));
+        $this->assertArrayNotHasKey('non_obligated_recipient', $payload);
+        $this->assertArrayNotHasKey('without_digital_transport_tracking', $payload);
+    }
+
     public function test_shipping_details(): void
     {
         $details = (new OtherDeliveryNoteHeader())->setStartShippingBranch(0)->setCompleteShippingBranch(3)
@@ -156,16 +187,13 @@ class HeaderMapperTest extends TestCase
         $this->assertSame([], $this->mapper()->shippingDetails(null));
     }
 
-    public function test_correlated_entities_and_vehicles(): void
+    public function test_correlated_entities(): void
     {
-        $entity = (new EntityType())->setType(EntityTypes::TYPE_1)->setEntityData((new Party())->setVatNumber('123456789')->setCountry('GR')->setName('Carrier'));
+        $entity = (new EntityType())->setType(EntityTypes::TAX_REPRESENTATIVE)->setEntityData((new Party())->setVatNumber('123456789')->setCountry('GR')->setName('Carrier'));
 
         $this->assertSame([
             ['type' => 1, 'party' => ['vat_number' => '123456789', 'country_code' => 'GR', 'name' => 'Carrier']],
         ], $this->mapper()->correlatedEntities([$entity]));
         $this->assertSame([], $this->mapper()->correlatedEntities(null));
-
-        $this->assertSame(['ABC1234', 'XYZ9876'], $this->mapper()->vehicles([new TransportDetail('ABC1234'), new TransportDetail('XYZ9876')]));
-        $this->assertSame([], $this->mapper()->vehicles(null));
     }
 }

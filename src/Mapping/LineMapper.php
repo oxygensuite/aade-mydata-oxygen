@@ -44,6 +44,7 @@ final class LineMapper
             'other_measurement_unit_quantity' => $line->getOtherMeasurementUnitQuantity(),
             'other_measurement_unit_title' => $line->getOtherMeasurementUnitTitle(),
             'not_vat_195' => Values::flag($line->getNotVAT195()),
+            'discount_option' => Values::flag($line->isDiscountOption()),
             'move_purpose' => Values::scalar($line->getMovePurposeLine()),
             'other_move_purpose_title' => $line->getOtherMovePurposeLineTitle(),
             'fuel_code' => Values::scalar($line->getFuelCode()),
@@ -83,11 +84,11 @@ final class LineMapper
         $taxes = [];
 
         foreach ([
-            [TaxType::TYPE_1, $line->getWithheldPercentCategory(), $line->getWithheldAmount()],
-            [TaxType::TYPE_2, $line->getFeesPercentCategory(), $line->getFeesAmount()],
-            [TaxType::TYPE_3, $line->getOtherTaxesPercentCategory(), $line->getOtherTaxesAmount()],
-            [TaxType::TYPE_4, $line->getStampDutyPercentCategory(), $line->getStampDutyAmount()],
-            [TaxType::TYPE_5, null, $line->getDeductionsAmount()],
+            [TaxType::WITHHELD_TAX, $line->getWithheldPercentCategory(), $line->getWithheldAmount()],
+            [TaxType::FEES, $line->getFeesPercentCategory(), $line->getFeesAmount()],
+            [TaxType::OTHER_TAXES, $line->getOtherTaxesPercentCategory(), $line->getOtherTaxesAmount()],
+            [TaxType::STAMP_DUTY, $line->getStampDutyPercentCategory(), $line->getStampDutyAmount()],
+            [TaxType::DEDUCTIONS, null, $line->getDeductionsAmount()],
         ] as [$type, $category, $amount]) {
             if ($category === null && $amount === null) {
                 continue;

@@ -18,18 +18,16 @@ final class CompanyResolver
 {
     private ?string $vatNumber = null;
 
-    public function __construct(private ProviderClient $client) {}
-
     /**
      * @throws ProviderException|UnauthorizedException
      */
-    public function vatNumber(): string
+    public function vatNumber(ProviderClient $client): string
     {
         if ($this->vatNumber !== null) {
             return $this->vatNumber;
         }
 
-        $response = $this->client->showCompany();
+        $response = $client->showCompany();
 
         if (! $response->isSuccessful()) {
             throw new ProviderException(sprintf('Reading the company profile from the provider failed with HTTP %d.', $response->status), $response->status);

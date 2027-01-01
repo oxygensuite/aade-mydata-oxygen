@@ -7,8 +7,8 @@ Every other request keeps talking to ΑΑΔΕ directly.
 
 ## Requirements
 
-- PHP ^8.2
-- `firebed/aade-mydata` ^5.13
+- PHP ^8.3
+- `firebed/aade-mydata` ^6.0
 - A company API token from the Oxygen provider. For sandbox and production API keys,
   contact [contracts@oxygen.gr](mailto:contracts@oxygen.gr).
 
@@ -27,9 +27,20 @@ MyDataRequest::init($aadeUserId, $aadeSubscriptionKey, 'prod'); // still used by
 OxygenProvider::register(token: 'your-company-api-token');
 ```
 
-The provider environment follows `MyDataRequest`'s: `prod` is the live API, anything else the
-sandbox. Force one with `register(token: '…', env: 'dev')`; go back to ΑΑΔΕ with `unregister()`.
-Your ΑΑΔΕ credentials are never sent to the provider.
+Each document goes to the provider environment of the connection that sends it: `prod` is the
+live API, `dev` the sandbox. Force one with `register(token: '…', env: 'dev')`; go back to ΑΑΔΕ
+with `unregister()`. Your ΑΑΔΕ credentials are never sent to the provider.
+
+`register()` covers the default connection, the one `MyDataRequest`'s static setters configure. A
+connection you build yourself (`Connection::make()`, `MyData::connect()`) still transmits to ΑΑΔΕ
+unless you give it the registered gateway:
+
+```php
+$mydata = new MyData(Connection::make($aadeUserId, $aadeSubscriptionKey, 'prod')->withGateway(MyDataRequest::gateway()));
+```
+
+POS signatures belong to no request: they follow `env` or the default connection, so keep those
+on the same environment as the documents.
 
 ## What is routed
 
@@ -108,8 +119,7 @@ them. The provider refuses with `SignatureException` (`getCode()` is the HTTP st
 ## Limitations
 
 - Not forwarded: `ProvidersSignature.SigningAuthor` and `tid` on the document (the provider
-  fills them in), `ECRToken`, `EndToEndReferenceID`, `discountOption`, `invoiceVariationType`,
-  `toWeigh` and `packingsDeclarations`.
+  fills them in), `ECRToken`, `EndToEndReferenceID` and `invoiceVariationType`.
 - Documents transmitted through the ERP channel before the switch can be correlated but not
   cancelled or paid through the provider.
 
