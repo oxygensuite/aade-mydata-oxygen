@@ -2,8 +2,11 @@
 
 namespace Tests\Mapping;
 
+use Firebed\AadeMyData\Enums\DigitalGoodsMovement\PackagingType;
 use Firebed\AadeMyData\Enums\DiscountType;
 use Firebed\AadeMyData\Enums\TransmissionFailure;
+use Firebed\AadeMyData\Exceptions\InvalidAttributeException;
+use Firebed\AadeMyData\Models\DigitalGoodsMovement\PackagingDetail;
 use OxygenSuite\AadeMyData\Mapping\InvoiceMapper;
 use Tests\Fixtures\Invoices;
 use Tests\TestCase;
@@ -50,14 +53,38 @@ class InvoiceMapperTest extends TestCase
         $this->assertSame('11.1', $payload['header']['invoice_type']);
     }
 
-    public function test_delivery_note_carries_shipping_details_and_vehicles(): void
+    public function test_delivery_note_carries_shipping_details_and_the_vehicle(): void
     {
         $payload = $this->mapper->map(Invoices::deliveryNote());
 
         $this->assertSame('2026-08-27T09:00:00+03:00', $payload['header']['dispatched_at']);
         $this->assertSame(['street' => 'Depot', 'number' => '5', 'postal_code' => '11111', 'city' => 'Piraeus'], $payload['shipping_details']['pickup_address']);
-        $this->assertSame(['XYZ9876'], $payload['vehicles']);
+        $this->assertSame('ABC1234', $payload['header']['vehicle_number']);
         $this->assertSame([['category' => 'category3', 'amount' => 0.0]], $payload['lines'][0]['classifications']);
+    }
+
+    public function test_packages_weighing_and_the_right_to_deduct_are_forwarded(): void
+    {
+        $invoice = Invoices::deliveryNote()->setPackingsDeclarations([
+            new PackagingDetail(PackagingType::PALLET, 2),
+            (new PackagingDetail(PackagingType::OTHER, 1))->setOtherPackagingTypeTitle('Drum'),
+        ]);
+        $invoice->getInvoiceHeader()->setToWeigh(true);
+        $invoice->getInvoiceDetails()[0]->setDiscountOption(true);
+
+        $payload = $this->mapper->map($invoice);
+
+        $this->assertSame([['type' => 1, 'quantity' => 2], ['type' => 6, 'quantity' => 1, 'other_type_title' => 'Drum']], $payload['packages']);
+        $this->assertTrue($payload['header']['is_to_weigh']);
+        $this->assertTrue($payload['lines'][0]['discount_option']);
+
+        $invoice->getInvoiceHeader()->setToWeigh(false);
+        $invoice->getInvoiceDetails()[0]->setDiscountOption(false);
+        $payload = $this->mapper->map($invoice->setPackingsDeclarations(null));
+
+        $this->assertArrayNotHasKey('packages', $payload);
+        $this->assertArrayNotHasKey('is_to_weigh', $payload['header']);
+        $this->assertArrayNotHasKey('discount_option', $payload['lines'][0]);
     }
 
     /**
@@ -91,21 +118,18 @@ class InvoiceMapperTest extends TestCase
         $payload = $this->mapper->map($invoice);
 
         $this->assertSame([400001], $payload['correlated_documents']);
-        $this->assertSame([400002, '400003'], $payload['connected_documents']);
+        $this->assertSame([400002, 400003], $payload['connected_documents']);
     }
 
     /**
-     * A value that is not a mark is left for the provider to reject rather than being
-     * dropped silently; entries that cannot name a document at all are skipped.
+     * The package refuses a value that is not a mark as it is set, so it is never dropped silently.
      */
-    public function test_a_malformed_reference_still_reaches_the_provider(): void
+    public function test_a_malformed_reference_is_refused_by_the_model(): void
     {
         $invoice = Invoices::b2b();
-        $invoice->getInvoiceHeader()->setCorrelatedInvoices(['not-a-mark', ['nested'], null, 400001]);
 
-        $payload = $this->mapper->map($invoice);
-
-        $this->assertSame(['not-a-mark', 400001], $payload['correlated_documents']);
+        $this->expectException(InvalidAttributeException::class);
+        $invoice->getInvoiceHeader()->setCorrelatedInvoices(['not-a-mark', 400001]);
     }
 
     public function test_lines_are_ordered_by_line_number_and_transmission_failure_passes_through(): void

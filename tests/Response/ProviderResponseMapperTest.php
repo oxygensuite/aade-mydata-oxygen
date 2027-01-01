@@ -5,10 +5,10 @@ namespace Tests\Response;
 use Firebed\AadeMyData\Models\Error;
 use Firebed\AadeMyData\Models\Response;
 use Firebed\AadeMyData\Models\ResponseDoc;
+use Firebed\AadeMyData\Xml\ModelWriter;
 use OxygenSuite\AadeMyData\Api\ProviderException;
 use OxygenSuite\AadeMyData\Api\ProviderResponse;
 use OxygenSuite\AadeMyData\Response\ProviderResponseMapper;
-use OxygenSuite\AadeMyData\Response\ResponseDocWriter;
 use Tests\TestCase;
 
 class ProviderResponseMapperTest extends TestCase
@@ -201,7 +201,7 @@ class ProviderResponseMapperTest extends TestCase
     {
         $response = $this->mapper->forStore(new ProviderResponse(201, '{"uid":"U","mark":1}'))->setIndex(1);
 
-        $xml = (new ResponseDocWriter())->asXml((new ResponseDoc())->add($response));
+        $xml = ModelWriter::write((new ResponseDoc())->add($response));
 
         $this->assertMatchesRegularExpression('#<index>1</index>\s*<invoiceUid>U</invoiceUid>\s*<invoiceMark>1</invoiceMark>\s*<statusCode>Success</statusCode>#', $xml);
     }

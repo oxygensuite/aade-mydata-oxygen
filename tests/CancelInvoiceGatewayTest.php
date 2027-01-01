@@ -4,8 +4,6 @@ namespace Tests;
 
 use Firebed\AadeMyData\Exceptions\MyDataAuthenticationException;
 use Firebed\AadeMyData\Http\CancelInvoice;
-use GuzzleHttp\Exception\ConnectException;
-use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 
 class CancelInvoiceGatewayTest extends TestCase
@@ -76,7 +74,7 @@ class CancelInvoiceGatewayTest extends TestCase
 
     public function test_transport_failure_is_a_technical_error(): void
     {
-        $this->registerGateway([new ConnectException('cURL error 28: timed out', new Request('GET', 'x'), null, ['errno' => 28])]);
+        $this->registerGateway([$this->timeout()]);
 
         $response = (new CancelInvoice())->handle('400001')->first();
 

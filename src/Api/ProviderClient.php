@@ -4,8 +4,12 @@ namespace OxygenSuite\AadeMyData\Api;
 
 use Closure;
 use Composer\InstalledVersions;
+use Firebed\AadeMyData\Http\Connection;
+use Firebed\AadeMyData\Http\MyDataRequest;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Promise\PromiseInterface;
+use Psr\Http\Message\RequestInterface;
 
 /**
  * Thin wrapper over the mydataprovider v2 endpoints the bridge needs.
@@ -15,19 +19,22 @@ use GuzzleHttp\Exception\GuzzleException;
  */
 final class ProviderClient
 {
-    /**
-     * @param Closure(): string $baseUrl Resolved on every request so it can follow MyDataRequest's environment.
-     */
-    public function __construct(private Client $http, private Closure $baseUrl) {}
-
     /** Guzzle options for the provider connection; independent of MyDataRequest's AADE settings. */
     private const OPTIONS = ['connect_timeout' => 5, 'timeout' => 10];
 
     private const PACKAGE = 'oxygensuite/aade-mydata-oxygen';
 
+    /** The connection of the myDATA request being carried; null outside one (POS signatures), which follow the default. */
+    private ?Connection $connection = null;
+
     /**
-     * @param Closure(): string $baseUrl
-     * @param array<string, mixed> $options Extra Guzzle options (tests inject a handler here).
+     * @param Closure(Connection): string $baseUrl Resolved on every request so it can follow the connection's environment.
+     */
+    public function __construct(private Client $http, private Closure $baseUrl) {}
+
+    /**
+     * @param Closure(Connection): string $baseUrl
+     * @param array{handler?: callable(RequestInterface, array<mixed>): PromiseInterface} $options Extra Guzzle options (tests inject a handler here).
      */
     public static function create(string $token, Closure $baseUrl, array $options = []): self
     {
@@ -38,6 +45,17 @@ final class ProviderClient
         ];
 
         return new self(new Client(['headers' => $headers] + $options + self::OPTIONS), $baseUrl);
+    }
+
+    /**
+     * The same client, on the environment of $connection.
+     */
+    public function on(Connection $connection): self
+    {
+        $copy = clone $this;
+        $copy->connection = $connection;
+
+        return $copy;
     }
 
     /**
@@ -160,7 +178,7 @@ final class ProviderClient
     /**
      * @throws ProviderException|UnauthorizedException
      *
-     * @param array<string, mixed> $options
+     * @param array{json?: array<array-key, mixed>, query?: array<string, scalar>} $options
      */
     private function send(string $method, string $path, array $options = []): ProviderResponse
     {
@@ -184,6 +202,6 @@ final class ProviderClient
 
     private function url(string $path): string
     {
-        return rtrim(($this->baseUrl)(), '/').'/'.ltrim($path, '/');
+        return rtrim(($this->baseUrl)($this->connection ?? MyDataRequest::defaultConnection()), '/').'/'.ltrim($path, '/');
     }
 }

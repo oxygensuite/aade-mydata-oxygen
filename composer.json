@@ -25,12 +25,12 @@
         "email": "contracts@oxygen.gr"
     },
     "require": {
-        "php": "^8.2",
+        "php": "^8.3",
         "composer-runtime-api": "^2.0",
         "ext-dom": "*",
         "ext-json": "*",
-        "firebed/aade-mydata": "^5.14",
-        "guzzlehttp/guzzle": "^7.0"
+        "firebed/aade-mydata": "^6.0",
+        "guzzlehttp/guzzle": "^7.8 || ^8.0"
     },
     "require-dev": {
         "laravel/pint": "^1.20",
@@ -51,7 +51,7 @@
         "check": ["@lint:test", "@stan", "@test"]
     },
     "config": {"optimize-autoloader": true, "preferred-install": "dist", "sort-packages": true,
-        "platform": {"php": "8.2.0"}},
+        "platform": {"php": "8.3.0"}},
     "minimum-stability": "stable",
     "prefer-stable": true
 }

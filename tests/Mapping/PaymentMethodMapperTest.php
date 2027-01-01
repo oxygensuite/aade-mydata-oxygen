@@ -2,7 +2,7 @@
 
 namespace Tests\Mapping;
 
-use Firebed\AadeMyData\Enums\PaymentMethod;
+use Firebed\AadeMyData\Enums\PaymentType;
 use Firebed\AadeMyData\Models\PaymentMethodDetail;
 use OxygenSuite\AadeMyData\Mapping\PaymentMethodMapper;
 use Tests\TestCase;
@@ -11,7 +11,7 @@ class PaymentMethodMapperTest extends TestCase
 {
     public function test_maps_a_card_payment_with_its_provider_signature(): void
     {
-        $method = (new PaymentMethodDetail())->setType(PaymentMethod::METHOD_7)->setAmount(12.4)->setPaymentMethodInfo('card')
+        $method = (new PaymentMethodDetail())->setType(PaymentType::POS)->setAmount(12.4)->setPaymentMethodInfo('card')
             ->setTipAmount(1.0)->setTransactionId('TX1')->setTid('TID1')->setProvidersSignature('author', 'MEUCIQ==');
 
         $this->assertSame([
@@ -36,7 +36,7 @@ class PaymentMethodMapperTest extends TestCase
      */
     public function test_a_signature_on_a_non_card_payment_is_still_relayed(): void
     {
-        $method = (new PaymentMethodDetail())->setType(PaymentMethod::METHOD_3)->setAmount(5.0)->setProvidersSignature(null, 'MEUCIQ==');
+        $method = (new PaymentMethodDetail())->setType(PaymentType::CASH)->setAmount(5.0)->setProvidersSignature(null, 'MEUCIQ==');
 
         $this->assertSame('MEUCIQ==', (new PaymentMethodMapper())->map($method)['signature']);
     }
@@ -46,7 +46,7 @@ class PaymentMethodMapperTest extends TestCase
      */
     public function test_the_ecr_token_and_the_iris_reference_are_dropped(): void
     {
-        $method = (new PaymentMethodDetail())->setType(PaymentMethod::METHOD_7)->setAmount(12.4)
+        $method = (new PaymentMethodDetail())->setType(PaymentType::POS)->setAmount(12.4)
             ->setECRToken('ECR-1', '123456')
             ->setProvidersSignature(null, 'MEUCIQ==');
         $method->getProvidersSignature()->setEndToEndReferenceID('IRIS-1');

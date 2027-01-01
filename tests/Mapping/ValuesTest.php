@@ -10,7 +10,7 @@ class ValuesTest extends TestCase
 {
     public function test_scalar_unwraps_backed_enums(): void
     {
-        $this->assertSame(1, Values::scalar(VatCategory::VAT_1));
+        $this->assertSame(1, Values::scalar(VatCategory::RATE_24));
         $this->assertSame('x', Values::scalar('x'));
         $this->assertNull(Values::scalar(null));
     }

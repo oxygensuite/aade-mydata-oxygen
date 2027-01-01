@@ -96,14 +96,14 @@ class ProviderClientTest extends TestCase
 
     public function test_transport_failures_are_wrapped(): void
     {
-        $client = $this->providerClient([new ConnectException('cURL error 28: timeout', new Request('POST', 'x'), null, ['errno' => 28])]);
+        $client = $this->providerClient([$this->timeout()]);
 
         try {
             $client->storeInvoice([]);
             $this->fail('expected ProviderException');
         } catch (ProviderException $e) {
             $this->assertSame(ProviderException::TIMED_OUT, $e->getCode());
-            $this->assertStringContainsString('timeout', $e->getMessage());
+            $this->assertStringContainsString('timed out', $e->getMessage());
         }
     }
 

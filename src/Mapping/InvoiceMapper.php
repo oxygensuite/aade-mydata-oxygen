@@ -45,11 +45,13 @@ final class InvoiceMapper
             'issuer' => $this->parties->issuer($invoice->getIssuer()),
             'counterpart' => $this->parties->counterpart($invoice->getCounterpart()),
             'header' => $this->headers->header($header),
-            'correlated_documents' => $this->headers->marks($header->getCorrelatedInvoices()),
-            'connected_documents' => $this->headers->marks($header->getMultipleConnectedMarks()),
+            // By myDATA mark, as the ERP stated them: the provider links its own marks and
+            // forwards the rest to myDATA, so nothing is looked up here.
+            'correlated_documents' => $header->getCorrelatedInvoices(),
+            'connected_documents' => $header->getMultipleConnectedMarks(),
             'correlated_entities' => $this->headers->correlatedEntities($header->getOtherCorrelatedEntities()),
             'shipping_details' => $this->headers->shippingDetails($header->getOtherDeliveryNoteHeader()),
-            'vehicles' => $this->headers->vehicles($invoice->getOtherTransportDetails()),
+            'packages' => $this->headers->packages($invoice->getPackingsDeclarations()),
             'payment_methods' => array_map(fn (PaymentMethodDetail $method) => $this->payments->map($method), $invoice->getPaymentMethods()?->all() ?? []),
             'lines' => array_map(fn (InvoiceDetails $line) => $this->lines->map($line), $lines),
             'taxes' => $this->summary->taxes($invoice->getTaxesTotals()),

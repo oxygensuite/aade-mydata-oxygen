@@ -8,14 +8,18 @@ use Firebed\AadeMyData\Enums\UnitMeasurement;
 use Firebed\AadeMyData\Enums\VatCategory;
 use Firebed\AadeMyData\Exceptions\MyDataAuthenticationException;
 use Firebed\AadeMyData\Http\CancelDeliveryNote;
+use Firebed\AadeMyData\Http\Connection;
 use Firebed\AadeMyData\Http\MyDataRequest;
 use Firebed\AadeMyData\Http\RequestVatInfo;
 use Firebed\AadeMyData\Http\SendInvoices;
 use Firebed\AadeMyData\Models\InvoiceDetails;
+use Firebed\AadeMyData\MyData;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use LogicException;
+use OxygenSuite\AadeMyData\Endpoints;
+use OxygenSuite\AadeMyData\OxygenGateway;
 use Tests\Fixtures\Invoices;
 use Tests\Support\RecordingGateway;
 
@@ -296,12 +300,57 @@ class OxygenGatewayTest extends TestCase
         $gateway->post(new SendInvoices(), null, '<InvoicesDoc/>');
     }
 
+    /**
+     * register() reaches the default connection only; a connection built by hand carries the
+     * gateway when it is given it.
+     */
+    public function test_a_connection_given_the_gateway_goes_through_the_provider(): void
+    {
+        $gateway = $this->registerGateway([new Response(201, [], '{"uid":"U1","mark":400001}')]);
+        $connection = Connection::make('aade-user', 'aade-key', 'dev')->withGateway($gateway);
+
+        $doc = (new MyData($connection))->sendInvoices(Invoices::b2b());
+
+        $this->assertSame('400001', (string) $doc->first()->getInvoiceMark());
+        $this->assertSame(self::SANDBOX.'/invoices', (string) $this->history[0]['request']->getUri());
+    }
+
+    /**
+     * A production connection used to reach the sandbox when the default connection was on
+     * dev, and its invoices came back Success with a sandbox mark.
+     */
+    public function test_every_call_of_a_request_follows_its_own_connection(): void
+    {
+        $gateway = new OxygenGateway($this->providerClient([
+            new Response(201, [], '{"uid":"U1","mark":400001}'),
+            new Response(200, [], '{"cancellation_mark":400002}'),
+            new Response(200, [], '{"data":{"vat_number":"123456789"}}'),
+            new Response(201, [], '{"invoice_mark":400001,"payment_method_mark":400003}'),
+            new Response(201, [], '{"uid":"U2","mark":400004}'),
+        ], static fn (Connection $connection): string => $connection->isProduction() ? Endpoints::PRODUCTION : Endpoints::SANDBOX));
+        $mydata = new MyData(Connection::make('aade-user', 'aade-key', 'prod')->withGateway($gateway));
+
+        $mydata->sendInvoices(Invoices::b2b());
+        $mydata->cancelInvoice('400001');
+        $mydata->sendPaymentsMethod(Invoices::posPayment());
+        // The production call leaves nothing behind for the next request on the default connection.
+        (new SendInvoices())->usingGateway($gateway)->handle(Invoices::b2b());
+
+        $this->assertSame([
+            Endpoints::PRODUCTION.'/invoices',
+            Endpoints::PRODUCTION.'/invoices/400001/cancel',
+            Endpoints::PRODUCTION.'/company',
+            Endpoints::PRODUCTION.'/invoices/400001/payments',
+            Endpoints::SANDBOX.'/invoices',
+        ], array_map(static fn (array $entry): string => (string) $entry['request']->getUri(), $this->history));
+    }
+
     public function test_squashed_invoices_are_sent_with_their_detailed_rows(): void
     {
         $this->registerGateway([new Response(201, [], '{"uid":"U","mark":400001,"url":"u"}')]);
         $invoice = Invoices::b2b();
-        $invoice->addInvoiceDetails((new InvoiceDetails())->setLineNumber(2)->setItemDescr('Support')->setQuantity(1)->setMeasurementUnit(UnitMeasurement::UNIT_1)
-            ->setNetValue(50.0)->setVatCategory(VatCategory::VAT_1)->setVatAmount(12.0)
+        $invoice->addInvoiceDetails((new InvoiceDetails())->setLineNumber(2)->setItemDescr('Support')->setQuantity(1)->setMeasurementUnit(UnitMeasurement::PIECES)
+            ->setNetValue(50.0)->setVatCategory(VatCategory::RATE_24)->setVatAmount(12.0)
             ->addIncomeClassification(IncomeClassificationType::E3_561_001, IncomeClassificationCategory::CATEGORY_1_1, 50.0));
         $invoice->squashInvoiceRows();
         $this->assertCount(1, $invoice->getInvoiceDetails());
