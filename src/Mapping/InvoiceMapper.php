@@ -36,6 +36,11 @@ final class InvoiceMapper
      */
     public function map(Invoice $invoice): array
     {
+        // The provider wants the detailed rows and squashes them itself; a clone keeps the ERP's object as handed over.
+        if ($invoice->isSquashed()) {
+            $invoice = (clone $invoice)->unSquashInvoiceRows();
+        }
+
         $header = $invoice->getInvoiceHeader() ?? new InvoiceHeader();
 
         $lines = $invoice->getInvoiceDetails() ?? [];

@@ -39,8 +39,9 @@ unless you give it the registered gateway:
 $mydata = new MyData(Connection::make($aadeUserId, $aadeSubscriptionKey, 'prod')->withGateway(MyDataRequest::gateway()));
 ```
 
-POS signatures belong to no request: they follow `env` or the default connection, so keep those
-on the same environment as the documents.
+POS signatures and the calls under [Other provider calls](#other-provider-calls) belong to no
+request: they follow `env` or the default connection, so keep those on the same environment as the
+documents.
 
 ## What is routed
 
@@ -115,6 +116,44 @@ and send the payment with `SendPaymentsMethod`. A signature is single use and ca
 renewed; `signatures()->pending()` lists the unused ones, `find($id)` and `cancel($id)` manage
 them. The provider refuses with `SignatureException` (`getCode()` is the HTTP status,
 `$e->errors` the field messages).
+
+## Other provider calls
+
+```php
+// Validate without issuing: the usual Response, without a mark
+$response = OxygenProvider::invoices()->validate($invoice);
+
+OxygenProvider::invoices()->payments($mark);      // payments recorded against an invoice
+OxygenProvider::invoices()->xml($mark);           // its myDATA XML
+
+OxygenProvider::catering()->pending(table: '5');  // open 8.6 delivery orders, expired ones included
+OxygenProvider::catering()->expired();            // only the expired ones
+OxygenProvider::catering()->totals([$order->id]); // net, VAT and gross of the orders you pick
+
+OxygenProvider::ping();                           // can the provider be reached?
+OxygenProvider::echo(['a' => 1]);                 // the request as the provider received it
+```
+
+`validate()` runs the provider's checks only: myDATA may still reject the document. An invoice the
+provider already holds is a `ValidationError` here (occasionally not yet, right after it was sent),
+while `SendInvoices` returns its stored mark.
+
+The provider stores an invoice shortly after it answers `SendInvoices`: `payments()` and `xml()` may
+refuse one sent a second ago with a 404, so retry once.
+
+Catering amounts are the orders' full totals, not the balance due: a partly billed order counts in
+full, and removed items (`recType` 7 lines) are added, not subtracted. Compute what a table still
+owes in your ERP.
+
+After a lost `SendPaymentsMethod` answer, check `payments()` before sending again. A POS or IRIS
+payment sent that way is not final without a `mark`: the provider removes it if myDATA rejects it, so
+check again before relying on it. Payments sent with the invoice itself, and those sent without a POS
+or IRIS payment among them, are not transmitted on their own: their `mark` stays `null`.
+
+`echo()` also checks the token, and returns it among the headers: keep the result out of logs.
+
+Except for `validate()` and `ping()`, a refusal throws `ProviderRejectionException` (`getCode()` is
+the HTTP status, `$e->errors` the field messages) and an unreachable provider `ProviderException`.
 
 ## Limitations
 

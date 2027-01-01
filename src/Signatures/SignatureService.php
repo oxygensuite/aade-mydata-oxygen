@@ -5,10 +5,10 @@ namespace OxygenSuite\AadeMyData\Signatures;
 use Firebed\AadeMyData\Exceptions\MyDataAuthenticationException;
 use Firebed\AadeMyData\Models\Invoice;
 use Firebed\AadeMyData\Models\PaymentMethodDetail;
+use OxygenSuite\AadeMyData\Api\CallsProvider;
 use OxygenSuite\AadeMyData\Api\ProviderClient;
 use OxygenSuite\AadeMyData\Api\ProviderException;
 use OxygenSuite\AadeMyData\Api\ProviderResponse;
-use OxygenSuite\AadeMyData\Api\UnauthorizedException;
 use OxygenSuite\AadeMyData\Enums\NSP;
 use OxygenSuite\AadeMyData\Enums\SignatureDuration;
 use OxygenSuite\AadeMyData\Exceptions\IssueTimeMissingException;
@@ -28,6 +28,8 @@ use OxygenSuite\AadeMyData\Mapping\SignatureMapper;
  */
 final class SignatureService
 {
+    use CallsProvider;
+
     public function __construct(private ProviderClient $client, private SignatureMapper $mapper) {}
 
     /**
@@ -43,7 +45,7 @@ final class SignatureService
     public function create(Invoice $invoice, PaymentMethodDetail $payment, NSP $nsp, SignatureDuration $duration): Signature
     {
         $payload = $this->mapper->map($invoice, $payment, $nsp, $duration);
-        $response = $this->send(fn (): ProviderResponse => $this->client->storeSignature($payload));
+        $response = $this->call(fn (): ProviderResponse => $this->client->storeSignature($payload));
 
         // A success we cannot read still minted a signature, and the ERP has no id for it.
         return $this->one($response, 'The signature was created but could not be read: find it with pending() instead of creating another.');
@@ -54,7 +56,7 @@ final class SignatureService
      */
     public function find(string $id): Signature
     {
-        return $this->one($this->send(fn (): ProviderResponse => $this->client->showSignature($id)));
+        return $this->one($this->call(fn (): ProviderResponse => $this->client->showSignature($id)));
     }
 
     /**
@@ -65,7 +67,7 @@ final class SignatureService
      */
     public function cancel(string $id): Signature
     {
-        return $this->one($this->send(fn (): ProviderResponse => $this->client->cancelSignature($id)));
+        return $this->one($this->call(fn (): ProviderResponse => $this->client->cancelSignature($id)));
     }
 
     /**
@@ -81,40 +83,9 @@ final class SignatureService
      */
     public function pending(int $page = 1): array
     {
-        $response = $this->send(fn (): ProviderResponse => $this->client->findSignatures(['status' => 'pending', 'page' => $page]));
+        $response = SignatureException::unlessSuccessful($this->call(fn (): ProviderResponse => $this->client->findSignatures(['status' => 'pending', 'page' => $page])));
 
-        if (! $response->isSuccessful()) {
-            throw SignatureException::rejected($response);
-        }
-
-        $data = $response->get('data');
-
-        if (! is_array($data)) {
-            throw SignatureException::unreadable($response);
-        }
-
-        $signatures = [];
-
-        foreach ($data as $row) {
-            $signatures[] = (is_array($row) ? Signature::tryFrom($row) : null) ?? throw SignatureException::unreadable($response);
-        }
-
-        return $signatures;
-    }
-
-    /**
-     * @throws MyDataAuthenticationException|ProviderException
-     *
-     * @param callable(): ProviderResponse $call
-     */
-    private function send(callable $call): ProviderResponse
-    {
-        try {
-            return $call();
-        } catch (UnauthorizedException $e) {
-            // The same exception an ERP already catches around SendInvoices.
-            throw new MyDataAuthenticationException(401, $e);
-        }
+        return $response->records(Signature::tryFrom(...)) ?? throw SignatureException::unreadable($response);
     }
 
     /**
@@ -122,11 +93,7 @@ final class SignatureService
      */
     private function one(ProviderResponse $response, ?string $unreadableHint = null): Signature
     {
-        if (! $response->isSuccessful()) {
-            throw SignatureException::rejected($response);
-        }
-
-        $body = $response->body;
+        $body = SignatureException::unlessSuccessful($response)->body;
 
         return ($body === null ? null : Signature::tryFrom($body)) ?? throw SignatureException::unreadable($response, $unreadableHint);
     }

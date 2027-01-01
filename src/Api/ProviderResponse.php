@@ -74,6 +74,39 @@ final class ProviderResponse
 
         return $body === '' ? sprintf('HTTP %d', $this->status) : mb_substr($body, 0, $limit);
     }
+
+    /**
+     * The records of an index response, or null when it has no list or a record cannot be read.
+     *
+     * @template T of object
+     *
+     * @param callable(array<array-key, mixed>): ?T $read
+     *
+     * @return list<T>|null
+     */
+    public function records(callable $read): ?array
+    {
+        $data = $this->get('data');
+
+        if (! is_array($data)) {
+            return null;
+        }
+
+        $records = [];
+
+        foreach ($data as $row) {
+            $record = is_array($row) ? $read($row) : null;
+
+            if ($record === null) {
+                return null;
+            }
+
+            $records[] = $record;
+        }
+
+        return $records;
+    }
+
     /**
      * The id (ulid) of the first record in a paginated index response.
      */

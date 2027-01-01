@@ -3,6 +3,8 @@
 namespace OxygenSuite\AadeMyData\Mapping;
 
 use BackedEnum;
+use DateTimeImmutable;
+use Exception;
 
 final class Values
 {
@@ -21,6 +23,24 @@ final class Values
     public static function flag(?bool $value): ?bool
     {
         return $value === true ? true : null;
+    }
+
+    public static function string(mixed $value): ?string
+    {
+        return is_scalar($value) ? (string) $value : null;
+    }
+
+    public static function instant(mixed $value): ?DateTimeImmutable
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return new DateTimeImmutable($value);
+        } catch (Exception) {
+            return null;
+        }
     }
 
     /**

@@ -18,16 +18,21 @@ use Firebed\AadeMyData\Models\Response;
 use Firebed\AadeMyData\Models\ResponseDoc;
 use Firebed\AadeMyData\Xml\ModelWriter;
 use LogicException;
+use OxygenSuite\AadeMyData\Api\CallsProvider;
 use OxygenSuite\AadeMyData\Api\ProviderClient;
 use OxygenSuite\AadeMyData\Api\ProviderException;
 use OxygenSuite\AadeMyData\Api\ProviderResponse;
 use OxygenSuite\AadeMyData\Api\UnauthorizedException;
+use OxygenSuite\AadeMyData\Catering\CateringService;
 use OxygenSuite\AadeMyData\Exceptions\IssueTimeMissingException;
+use OxygenSuite\AadeMyData\Exceptions\ProviderRejectionException;
+use OxygenSuite\AadeMyData\Invoices\InvoiceService;
 use OxygenSuite\AadeMyData\Mapping\CompanyResolver;
 use OxygenSuite\AadeMyData\Mapping\InvoiceMapper;
 use OxygenSuite\AadeMyData\Mapping\PaymentMapper;
 use OxygenSuite\AadeMyData\Mapping\PaymentMethodMapper;
 use OxygenSuite\AadeMyData\Mapping\SignatureMapper;
+use OxygenSuite\AadeMyData\Mapping\Values;
 use OxygenSuite\AadeMyData\Response\ProviderResponseMapper;
 use OxygenSuite\AadeMyData\Response\ResponseBatch;
 use OxygenSuite\AadeMyData\Signatures\SignatureService;
@@ -38,6 +43,8 @@ use OxygenSuite\AadeMyData\Signatures\SignatureService;
  */
 final class OxygenGateway implements Gateway
 {
+    use CallsProvider;
+
     private Gateway $inner;
     private CompanyResolver $company;
     private InvoiceMapper $mapper;
@@ -45,6 +52,8 @@ final class OxygenGateway implements Gateway
     private ProviderResponseMapper $responses;
     private ResponseBatch $batch;
     private SignatureService $signatures;
+    private InvoiceService $invoices;
+    private CateringService $catering;
 
     public function __construct(private ProviderClient $client, ?Gateway $inner = null)
     {
@@ -55,6 +64,8 @@ final class OxygenGateway implements Gateway
         $this->responses = new ProviderResponseMapper();
         $this->batch = new ResponseBatch($this->responses);
         $this->signatures = new SignatureService($client, new SignatureMapper());
+        $this->invoices = new InvoiceService($client, $this->mapper, $this->responses);
+        $this->catering = new CateringService($client);
     }
 
     /**
@@ -65,6 +76,54 @@ final class OxygenGateway implements Gateway
     public function signatures(): SignatureService
     {
         return $this->signatures;
+    }
+
+    /**
+     * See OxygenProvider::invoices().
+     */
+    public function invoices(): InvoiceService
+    {
+        return $this->invoices;
+    }
+
+    /**
+     * See OxygenProvider::catering().
+     */
+    public function catering(): CateringService
+    {
+        return $this->catering;
+    }
+
+    /**
+     * See OxygenProvider::ping().
+     */
+    public function ping(): bool
+    {
+        try {
+            $response = $this->call(fn (): ProviderResponse => $this->client->ping());
+
+            // Only the provider answers with a pong; a proxy or maintenance page can be a 200 too.
+            return $response->isSuccessful() && $response->get('pong') !== null;
+        } catch (ProviderException) {
+            return false;
+        }
+    }
+
+    /**
+     * See OxygenProvider::echo().
+     *
+     * @throws ProviderRejectionException|ProviderException|MyDataAuthenticationException
+     *
+     * @param array<array-key, mixed> $payload
+     *
+     * @return array<array-key, mixed>
+     */
+    public function echo(array $payload): array
+    {
+        $response = ProviderRejectionException::unlessSuccessful($this->call(fn (): ProviderResponse => $this->client->echo($payload)));
+
+        // The body holds the API token, so an unreadable one stays out of the exception message.
+        return $response->body ?? throw ProviderRejectionException::unreadable(new ProviderResponse($response->status, ''));
     }
 
     /**
@@ -82,18 +141,12 @@ final class OxygenGateway implements Gateway
      */
     public function post(MyDataRequest $request, ?array $query = null, ?string $body = null): string
     {
-        try {
-            return match (true) {
-                $request instanceof SendInvoices => $this->on($request)->sendInvoices($request->getInvoicesDoc() ?? throw new LogicException('OxygenGateway needs the invoice models: send through SendInvoices::handle().')),
-                $request instanceof CancelInvoice => $this->on($request)->cancelInvoice($this->mark($query)),
-                $request instanceof SendPaymentsMethod => $this->on($request)->sendPayments($request->getPaymentMethodsDoc() ?? throw new LogicException('OxygenGateway needs the payment models: send through SendPaymentsMethod::handle().')),
-                default => $this->inner->post($request, $query, $body),
-            };
-        } catch (UnauthorizedException $e) {
-            // Relay the provider's reason: the package's default message points at the
-            // myDATA user id and subscription key, which this route does not use.
-            throw new MyDataAuthenticationException(401, $e, $e->getMessage());
-        }
+        return $this->call(fn (): string => match (true) {
+            $request instanceof SendInvoices => $this->on($request)->sendInvoices($request->getInvoicesDoc() ?? throw new LogicException('OxygenGateway needs the invoice models: send through SendInvoices::handle().')),
+            $request instanceof CancelInvoice => $this->on($request)->cancelInvoice($this->mark($query)),
+            $request instanceof SendPaymentsMethod => $this->on($request)->sendPayments($request->getPaymentMethodsDoc() ?? throw new LogicException('OxygenGateway needs the payment models: send through SendPaymentsMethod::handle().')),
+            default => $this->inner->post($request, $query, $body),
+        });
     }
 
     /**
@@ -113,9 +166,7 @@ final class OxygenGateway implements Gateway
      */
     private function mark(?array $query): string
     {
-        $mark = $query['mark'] ?? '';
-
-        return is_scalar($mark) ? (string) $mark : '';
+        return Values::string($query['mark'] ?? null) ?? '';
     }
 
     /**
@@ -131,11 +182,6 @@ final class OxygenGateway implements Gateway
      */
     private function sendInvoice(Invoice $invoice): Response
     {
-        // The provider wants the detailed rows and squashes them itself; a clone keeps the ERP's object as handed over.
-        if ($invoice->isSquashed()) {
-            $invoice = (clone $invoice)->unSquashInvoiceRows();
-        }
-
         try {
             $payload = $this->mapper->map($invoice);
 

@@ -9,6 +9,7 @@ use OxygenSuite\AadeMyData\Api\ProviderException;
 use OxygenSuite\AadeMyData\Api\ProviderResponse;
 use OxygenSuite\AadeMyData\Api\UnauthorizedException;
 use OxygenSuite\AadeMyData\Exceptions\IssueTimeMissingException;
+use OxygenSuite\AadeMyData\Mapping\Values;
 
 /**
  * Translates provider outcomes into the package's Response model (see spec §7).
@@ -52,6 +53,18 @@ final class ProviderResponseMapper
         return $stored->isSuccessful() && $stored->isJson()
             ? $this->invoice($stored, withMark: true)
             : $this->forStore($rejection);
+    }
+
+    /**
+     * From POST /invoices/validate, whose success is an empty JSON body.
+     */
+    public function forValidation(ProviderResponse $response): Response
+    {
+        if (! $response->isSuccessful()) {
+            return $this->failure($response);
+        }
+
+        return $response->isJson() ? $this->success([]) : $this->unreadable($response);
     }
 
     /**
@@ -200,7 +213,7 @@ final class ProviderResponseMapper
      */
     private function success(array $fields): Response
     {
-        $strings = array_map(fn (mixed $value): ?string => is_scalar($value) ? (string) $value : null, $fields);
+        $strings = array_map(Values::string(...), $fields);
 
         return $this->response($strings + ['statusCode' => self::SUCCESS]);
     }

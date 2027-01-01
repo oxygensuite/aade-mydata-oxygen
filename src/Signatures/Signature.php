@@ -3,9 +3,9 @@
 namespace OxygenSuite\AadeMyData\Signatures;
 
 use DateTimeImmutable;
-use Exception;
 use OxygenSuite\AadeMyData\Enums\NSP;
 use OxygenSuite\AadeMyData\Enums\SignatureDuration;
+use OxygenSuite\AadeMyData\Mapping\Values;
 
 /**
  * A POS signature the provider issued. Only the provider can sign a card payment on its own
@@ -66,19 +66,17 @@ final class Signature
 
         $nspCase = NSP::tryFrom($nsp);
         $durationCase = SignatureDuration::tryFrom($duration);
-        $issuedAt = self::instant($row['invoice_issued_at'] ?? null);
-        $expiresAt = self::instant($row['expires_at'] ?? null);
+        $issuedAt = Values::instant($row['invoice_issued_at'] ?? null);
+        $expiresAt = Values::instant($row['expires_at'] ?? null);
 
         if ($nspCase === null || $durationCase === null || $issuedAt === null || $expiresAt === null) {
             return null;
         }
 
-        $mark = $row['mark'] ?? null;
-
         return new self(
             id: $id,
             uid: $uid,
-            mark: is_scalar($mark) ? (string) $mark : null,
+            mark: Values::string($row['mark'] ?? null),
             signature: $signature,
             signatureHex: is_string($hex) ? $hex : null,
             terminalId: $terminalId,
@@ -88,20 +86,7 @@ final class Signature
             invoiceIssuedAt: $issuedAt,
             expiresAt: $expiresAt,
             expired: $expired,
-            cancelledAt: self::instant($row['cancelled_at'] ?? null),
+            cancelledAt: Values::instant($row['cancelled_at'] ?? null),
         );
-    }
-
-    private static function instant(mixed $value): ?DateTimeImmutable
-    {
-        if (! is_string($value) || $value === '') {
-            return null;
-        }
-
-        try {
-            return new DateTimeImmutable($value);
-        } catch (Exception) {
-            return null;
-        }
     }
 }

@@ -2,13 +2,18 @@
 
 namespace Tests;
 
+use Firebed\AadeMyData\Exceptions\MyDataAuthenticationException;
 use Firebed\AadeMyData\Http\Connection;
 use Firebed\AadeMyData\Http\Gateway;
 use Firebed\AadeMyData\Http\GuzzleGateway;
 use Firebed\AadeMyData\Http\MyDataRequest;
+use GuzzleHttp\Psr7\Response;
 use InvalidArgumentException;
 use LogicException;
+use OxygenSuite\AadeMyData\Catering\CateringService;
 use OxygenSuite\AadeMyData\Endpoints;
+use OxygenSuite\AadeMyData\Exceptions\ProviderRejectionException;
+use OxygenSuite\AadeMyData\Invoices\InvoiceService;
 use OxygenSuite\AadeMyData\OxygenGateway;
 use OxygenSuite\AadeMyData\OxygenProvider;
 use OxygenSuite\AadeMyData\Signatures\SignatureService;
@@ -30,11 +35,13 @@ class OxygenProviderTest extends TestCase
         $this->assertFalse(OxygenProvider::isRegistered());
     }
 
-    public function test_signatures_are_reachable_once_the_provider_is_registered(): void
+    public function test_services_are_reachable_once_the_provider_is_registered(): void
     {
         OxygenProvider::register('token');
 
         $this->assertInstanceOf(SignatureService::class, OxygenProvider::signatures());
+        $this->assertInstanceOf(InvoiceService::class, OxygenProvider::invoices());
+        $this->assertInstanceOf(CateringService::class, OxygenProvider::catering());
     }
 
     /**
@@ -83,6 +90,38 @@ class OxygenProviderTest extends TestCase
         OxygenProvider::register('token', env: 'dev');
         $this->assertSame(Endpoints::SANDBOX, $this->urlOf(MyDataRequest::gateway(), $production));
         $this->assertSame(Endpoints::PRODUCTION, $this->urlOf($following, $production));
+    }
+
+    public function test_ping_says_whether_the_provider_can_be_reached(): void
+    {
+        $this->registerGateway([new Response(200, [], '{"pong":"now"}'), new Response(503), $this->timeout(), new Response(200, [], '<html>Maintenance</html>')]);
+
+        $this->assertSame([true, false, false, false], [OxygenProvider::ping(), OxygenProvider::ping(), OxygenProvider::ping(), OxygenProvider::ping()]);
+        $this->assertSame('/v2/ping', $this->history[0]['request']->getUri()->getPath());
+    }
+
+    public function test_echo_returns_the_request_as_the_provider_received_it(): void
+    {
+        $this->registerGateway([new Response(200, [], '{"method":"POST","body":{"a":1}}'), new Response(401, [], '{"message":"Unauthenticated."}')]);
+
+        $this->assertSame(['a' => 1], OxygenProvider::echo(['a' => 1])['body']);
+        $this->assertSame(['a' => 1], $this->requestJson(0));
+
+        $this->expectException(MyDataAuthenticationException::class);
+        OxygenProvider::echo();
+    }
+
+    public function test_an_unreadable_echo_keeps_the_token_out_of_the_exception(): void
+    {
+        $this->registerGateway([new Response(200, [], 'Notice {"headers":{"authorization":["Bearer test-token"]}}')]);
+
+        try {
+            OxygenProvider::echo();
+            $this->fail('expected a ProviderRejectionException');
+        } catch (ProviderRejectionException $e) {
+            $this->assertSame(200, $e->getCode());
+            $this->assertStringNotContainsString('test-token', $e->getMessage());
+        }
     }
 
     private function urlOf(Gateway $gateway, Connection $connection): string

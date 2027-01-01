@@ -175,10 +175,81 @@ final class ProviderClient
     {
         return $this->send('GET', 'company');
     }
+
+    /**
+     * Validates an invoice without creating or transmitting it.
+     *
+     * @throws ProviderException|UnauthorizedException
+     *
+     * @param array<array-key, mixed> $payload
+     */
+    public function validateInvoice(array $payload): ProviderResponse
+    {
+        return $this->send('POST', 'invoices/validate', ['json' => $payload]);
+    }
+
+    /**
+     * Answers with XML, in the response's raw body.
+     *
+     * @throws ProviderException|UnauthorizedException
+     */
+    public function showInvoiceMyData(string $invoice): ProviderResponse
+    {
+        return $this->send('GET', "invoices/$invoice/mydata");
+    }
+
+    /**
+     * @throws ProviderException|UnauthorizedException
+     */
+    public function findPayments(string $invoice): ProviderResponse
+    {
+        return $this->send('GET', "invoices/$invoice/payments");
+    }
+
+    /**
+     * Not paginated.
+     *
+     * @throws ProviderException|UnauthorizedException
+     *
+     * @param array<string, scalar> $filters
+     */
+    public function findCateringDocuments(array $filters): ProviderResponse
+    {
+        return $this->send('GET', 'catering-documents', ['query' => $filters]);
+    }
+
     /**
      * @throws ProviderException|UnauthorizedException
      *
-     * @param array{json?: array<array-key, mixed>, query?: array<string, scalar>} $options
+     * @param list<string> $ids
+     */
+    public function cateringDocumentTotals(array $ids): ProviderResponse
+    {
+        return $this->send('GET', 'catering-documents/totals', ['query' => ['ids' => $ids]]);
+    }
+
+    /**
+     * @throws ProviderException|UnauthorizedException
+     */
+    public function ping(): ProviderResponse
+    {
+        return $this->send('GET', 'ping');
+    }
+
+    /**
+     * @throws ProviderException|UnauthorizedException
+     *
+     * @param array<array-key, mixed> $payload
+     */
+    public function echo(array $payload): ProviderResponse
+    {
+        return $this->send('POST', 'echo', ['json' => $payload]);
+    }
+
+    /**
+     * @throws ProviderException|UnauthorizedException
+     *
+     * @param array{json?: array<array-key, mixed>, query?: array<string, scalar|list<string>>} $options
      */
     private function send(string $method, string $path, array $options = []): ProviderResponse
     {
